@@ -1,10 +1,11 @@
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt
 
-from domain.models import DocumentItem
+from domain.models import DocumentItem, QueueStatus
+from ui.file_icons import icon_for_document_path
 
 
 class QueueTableModel(QAbstractTableModel):
-    HEADERS = ["File", "Type", "Status", "Message"]
+    HEADERS = ["File", "Result"]
 
     def __init__(self) -> None:
         super().__init__()
@@ -29,11 +30,14 @@ class QueueTableModel(QAbstractTableModel):
             if index.column() == 0:
                 return document.display_name
             if index.column() == 1:
-                return document.document_type.value
-            if index.column() == 2:
-                return document.status.value
-            if index.column() == 3:
-                return document.status_message
+                return self._result_text(document)
+        if role == Qt.ItemDataRole.DecorationRole and index.column() == 0:
+            return icon_for_document_path(document.path)
+        if role == Qt.ItemDataRole.ToolTipRole:
+            if index.column() == 0:
+                return str(document.path)
+            if index.column() == 1:
+                return self._result_text(document)
         return None
 
     def headerData(self, section: int, orientation, role: int = Qt.ItemDataRole.DisplayRole):  # noqa: N802
@@ -45,3 +49,22 @@ class QueueTableModel(QAbstractTableModel):
         self.beginResetModel()
         self._documents = list(documents)
         self.endResetModel()
+
+    def _result_text(self, document: DocumentItem) -> str:
+        message = document.status_message.strip()
+        if not message:
+            return document.status.value
+
+        if document.status is QueueStatus.COMPLETED:
+            return f"Completed: {message}"
+        if document.status is QueueStatus.FAILED:
+            return f"Failed: {message}"
+        if document.status is QueueStatus.SKIPPED:
+            return f"Skipped: {message}"
+        if document.status is QueueStatus.PRINTING:
+            return f"Printing: {message}"
+        if document.status is QueueStatus.PENDING:
+            return f"Pending: {message}"
+        if document.status is QueueStatus.STAGED:
+            return f"Staged: {message}"
+        return f"{document.status.value}: {message}"

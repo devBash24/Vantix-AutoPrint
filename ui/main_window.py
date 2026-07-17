@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QStyle,
 )
 
-from app import APP_NAME, APP_VERSION
+from app import APP_NAME
 from app.resources import LOGO_PATH
 from domain.models import AppState, DocumentItem, QueueStatus, ViewMode
 from services import (
@@ -34,9 +34,13 @@ from services import (
 )
 from services.document_intake import DISPLAY_FILTER, SUPPORTED_EXTENSIONS
 from ui.models import QueueTableModel
+from ui.about_dialog import AboutDialog
 from ui.settings_dialog import SettingsDialog
 from ui.widgets import Card, DropZone, StagedFileList
 from workers import PrintWorker
+
+
+HEADER_LOGO_SIZE = 56
 
 
 class MainWindow(QMainWindow):
@@ -52,6 +56,7 @@ class MainWindow(QMainWindow):
         self.filtered_staged_documents: list[DocumentItem] = []
         self.queue_documents: list[DocumentItem] = []
         self.print_worker: PrintWorker | None = None
+        self._preflight_warning: str | None = None
 
         self.queue_model = QueueTableModel()
 
@@ -74,6 +79,7 @@ class MainWindow(QMainWindow):
         root.addWidget(self._build_footer())
 
         self._update_stage_view()
+        self._refresh_preflight_status(show_dialog=False)
         self._update_footer_status()
         self._sync_controls()
 
@@ -99,14 +105,9 @@ class MainWindow(QMainWindow):
         brand_layout.setSpacing(14)
 
         icon_label = QLabel()
-        icon_label.setPixmap(
-            self._load_brand_pixmap().scaled(
-                48,
-                48,
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            )
-        )
+        icon_label.setFixedSize(HEADER_LOGO_SIZE, HEADER_LOGO_SIZE)
+        icon_label.setPixmap(self._load_header_logo_pixmap())
+        icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         brand_layout.addWidget(icon_label, 0, Qt.AlignmentFlag.AlignVCenter)
 
         title = QLabel(APP_NAME)
@@ -260,11 +261,14 @@ class MainWindow(QMainWindow):
         table.setModel(model)
         table.setAlternatingRowColors(True)
         table.verticalHeader().setVisible(False)
-        table.horizontalHeader().setStretchLastSection(True)
-        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        table.horizontalHeader().setStretchLastSection(False)
+        table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
+        table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         table.setMinimumHeight(420)
+        table.setColumnWidth(0, 360)
+        table.setWordWrap(False)
         return table
 
     def _add_files(self) -> None:
@@ -318,6 +322,9 @@ class MainWindow(QMainWindow):
             return
 
         if not self.staged_documents:
+            return
+
+        if not self._run_preflight_checks(show_dialog=True):
             return
 
         printer_name = self._resolve_printer_name()
@@ -388,7 +395,11 @@ class MainWindow(QMainWindow):
         queue_count = len(self.queue_documents)
         is_printing = self.print_worker is not None and self.print_worker.isRunning()
 
-        footer_status = f"● {self.app_state.status_text}"
+        status_text = self.app_state.status_text
+        if self._preflight_warning and not is_printing:
+            status_text = "Attention required"
+
+        footer_status = f"● {status_text}"
         if self.app_state.view_mode is ViewMode.STAGING:
             footer_status += f" | {staged_count} staged"
         else:
@@ -397,6 +408,9 @@ class MainWindow(QMainWindow):
             footer_status += f" | {queue_count} queued | {completed} complete"
             if failed:
                 footer_status += f" | {failed} failed"
+
+        if self._preflight_warning and not is_printing:
+            footer_status += f" | {self._preflight_warning}"
 
         if is_printing and self.app_state.current_file and self.app_state.current_file != "None":
             footer_status += f" | Now: {self.app_state.current_file}"
@@ -411,6 +425,7 @@ class MainWindow(QMainWindow):
     def _sync_controls(self) -> None:
         is_printing = self.print_worker is not None and self.print_worker.isRunning()
         has_staged_documents = bool(self.staged_documents)
+        preflight_ok = self._preflight_warning is None
 
         self.add_files_button.setEnabled(not is_printing)
         self.remove_selected_button.setEnabled(not is_printing and self.app_state.view_mode is ViewMode.STAGING and has_staged_documents)
@@ -423,7 +438,7 @@ class MainWindow(QMainWindow):
             self.start_button.setEnabled(True)
             self.start_button.setText("Stop Printing")
         else:
-            self.start_button.setEnabled(has_staged_documents)
+            self.start_button.setEnabled(has_staged_documents and preflight_ok)
             self.start_button.setText("Start Printing")
 
     def _show_settings_info(self) -> None:
@@ -433,10 +448,14 @@ class MainWindow(QMainWindow):
             parent=self,
         )
         if dialog.exec() == QDialog.DialogCode.Accepted:
+            self._refresh_preflight_status(show_dialog=False)
             self._show_info("Settings Saved", "Printer and interval preferences were updated.")
+        else:
+            self._refresh_preflight_status(show_dialog=False)
 
     def _show_about_dialog(self) -> None:
-        self._show_info("About", f"{APP_NAME}\nVersion {APP_VERSION}\nWindows-first PDF and image printing MVP.")
+        dialog = AboutDialog(parent=self)
+        dialog.exec()
 
     def _cancel_printing(self) -> None:
         if self.print_worker and self.print_worker.isRunning():
@@ -454,6 +473,57 @@ class MainWindow(QMainWindow):
             return saved_printer
         return self.printer_service.default_printer()
 
+    def _run_preflight_checks(self, show_dialog: bool) -> bool:
+        self._refresh_preflight_status(show_dialog=show_dialog)
+        return self._preflight_warning is None
+
+    def _refresh_preflight_status(self, show_dialog: bool) -> None:
+        warning = self._compute_preflight_warning(show_dialog=show_dialog)
+        self._preflight_warning = warning
+        if warning:
+            self.app_state.status_text = "Attention required"
+        elif self.app_state.status_text == "Attention required":
+            self.app_state.status_text = "Ready"
+        self._update_footer_status()
+        self._sync_controls()
+
+    def _compute_preflight_warning(self, show_dialog: bool) -> str | None:
+        if not self.printer_service.has_any_printers():
+            if show_dialog:
+                self._show_info(
+                    "No Printers Detected",
+                    "No printers were found on this machine.\n\n"
+                    "Install or connect a printer, then open Settings to refresh available printers.",
+                )
+            return "No printers detected. Open Settings after installing or connecting a printer."
+
+        printer_name = self._resolve_printer_name()
+        if not printer_name:
+            if show_dialog:
+                self._show_info(
+                    "Printer Required",
+                    "A usable printer was not found.\n\n"
+                    "Select a printer in Settings before starting a print run.",
+                )
+            return "No usable printer is selected. Open Settings to choose one."
+
+        if self.queue_service.requires_word_support(self.staged_documents):
+            available, reason = self.queue_service.check_word_support()
+            if not available:
+                if show_dialog:
+                    self._show_info(
+                        "Microsoft Word Required for Word Files",
+                        "What failed:\n"
+                        "Word documents require Microsoft Word for conversion before printing.\n\n"
+                        "Why:\n"
+                        f"{reason or 'Microsoft Word automation could not start.'}\n\n"
+                        "How to fix:\n"
+                        "Install Microsoft Word, or remove .doc/.docx files from this queue.",
+                    )
+                return "Word files staged, but Microsoft Word is unavailable."
+
+        return None
+
     def _apply_search_filter(self, text: str) -> None:
         query = text.strip().lower()
         if not query:
@@ -465,6 +535,7 @@ class MainWindow(QMainWindow):
                 if query in document.display_name.lower()
             ]
         self.staged_file_list.set_documents(self.filtered_staged_documents)
+        self._refresh_preflight_status(show_dialog=False)
         self._update_stage_view()
         self._update_footer_status()
         self._sync_controls()
@@ -506,6 +577,32 @@ class MainWindow(QMainWindow):
                 return loaded
         self._cached_brand_pixmap = self._build_brand_icon()
         return self._cached_brand_pixmap
+
+    def _load_header_logo_pixmap(self) -> QPixmap:
+        cached = getattr(self, "_cached_header_logo_pixmap", None)
+        if cached is not None:
+            return cached
+
+        source = self._load_brand_pixmap()
+        if LOGO_PATH.is_file():
+            crop_height = max(1, int(source.height() * 0.74))
+            source = source.copy(0, 0, source.width(), crop_height)
+
+        scaled = source.scaled(
+            HEADER_LOGO_SIZE,
+            HEADER_LOGO_SIZE,
+            Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        x_offset = max(0, (scaled.width() - HEADER_LOGO_SIZE) // 2)
+        y_offset = max(0, (scaled.height() - HEADER_LOGO_SIZE) // 2)
+        self._cached_header_logo_pixmap = scaled.copy(
+            x_offset,
+            y_offset,
+            HEADER_LOGO_SIZE,
+            HEADER_LOGO_SIZE,
+        )
+        return self._cached_header_logo_pixmap
 
     def _build_brand_icon(self) -> QPixmap:
         pixmap = QPixmap(56, 56)

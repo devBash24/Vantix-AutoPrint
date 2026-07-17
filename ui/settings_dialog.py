@@ -24,6 +24,7 @@ class SettingsDialog(QDialog):
         self.printer_service = printer_service
 
         self.setWindowTitle("Settings")
+        self.setObjectName("settingsDialog")
         self.setModal(True)
         self.setMinimumWidth(420)
 
@@ -49,10 +50,12 @@ class SettingsDialog(QDialog):
         button_row.addStretch(1)
 
         cancel_button = QPushButton("Cancel")
+        cancel_button.setProperty("variant", "outline")
         cancel_button.clicked.connect(self.reject)
         button_row.addWidget(cancel_button)
 
         save_button = QPushButton("Save")
+        save_button.setProperty("variant", "primary")
         save_button.clicked.connect(self._save)
         button_row.addWidget(save_button)
 

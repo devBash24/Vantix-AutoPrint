@@ -82,7 +82,7 @@ class DropZone(QFrame):
         subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(subtitle)
 
-        hint = QLabel("Supported formats: PDF, JPG, JPEG, PNG, TIF, TIFF, BMP")
+        hint = QLabel("Supported formats: PDF, DOC, DOCX, JPG, JPEG, PNG, TIF, TIFF, BMP")
         hint.setProperty("role", "muted")
         hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(hint)

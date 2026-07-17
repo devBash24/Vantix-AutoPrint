@@ -6,6 +6,7 @@ from uuid import uuid4
 
 class DocumentType(str, Enum):
     PDF = "PDF"
+    WORD = "Word"
     IMAGE = "Image"
     UNSUPPORTED = "Unsupported"
 

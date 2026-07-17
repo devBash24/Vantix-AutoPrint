@@ -21,7 +21,6 @@ Supported formats:
 
 PDF
 DOC / DOCX
-TXT
 JPG / PNG / TIFF
 🟢 2.2 Print Queue Management
 Display list of queued files
@@ -61,3 +60,12 @@ Display:
 Items in queue
 Current file printing
 Next print countdown
+
+🚀 3. Release Checklist (Windows)
+- Build both one-folder and portable artifacts using `build.py`.
+- Validate first run on a clean Windows VM:
+  - no Microsoft Word installed (Word preflight warning),
+  - no printers installed (soft guard and disabled Start button),
+  - regular PDF/image printing still works.
+- Verify SmartScreen/AV behavior on unsigned builds.
+- Code-sign executables before broad distribution to reduce SmartScreen and AV friction.

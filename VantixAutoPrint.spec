@@ -6,12 +6,10 @@
 
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files
-
 project_root = Path(SPECPATH)
+app_icon = project_root / "assets" / "app.ico"
 
 datas = [(str(project_root / "assets"), "assets")]
-datas += collect_data_files("PySide6")
 
 sumatra = project_root / "tools" / "SumatraPDF.exe"
 if sumatra.is_file():
@@ -19,8 +17,11 @@ if sumatra.is_file():
 
 hiddenimports = [
     "win32api",
+    "win32com",
+    "win32com.client",
     "win32timezone",
     "pywintypes",
+    "pythoncom",
 ]
 
 block_cipher = None
@@ -53,6 +54,7 @@ exe_onedir = EXE(
     strip=False,
     upx=False,
     console=False,
+    icon=str(app_icon),
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,
@@ -86,6 +88,7 @@ exe_onefile = EXE(
     upx=False,
     runtime_tmpdir=None,
     console=False,
+    icon=str(app_icon),
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,

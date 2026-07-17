@@ -5,6 +5,9 @@ class PrinterService:
     def list_printers(self) -> list[str]:
         return [printer.printerName() for printer in QPrinterInfo.availablePrinters()]
 
+    def has_any_printers(self) -> bool:
+        return bool(self.list_printers())
+
     def default_printer(self) -> str | None:
         printer = QPrinterInfo.defaultPrinter()
         name = printer.printerName()

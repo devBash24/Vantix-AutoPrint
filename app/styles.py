@@ -3,6 +3,18 @@ QMainWindow {
     background: #f8fafc;
 }
 
+QDialog {
+    background: #f8fafc;
+}
+
+QDialog QLabel {
+    color: #111827;
+}
+
+QDialog#settingsDialog {
+    background: #f8fafc;
+}
+
 QWidget {
     color: #111827;
     font-family: "Segoe UI";

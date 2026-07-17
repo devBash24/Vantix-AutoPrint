@@ -2,6 +2,10 @@ from PySide6.QtCore import QSettings
 
 from app import APP_NAME, ORGANIZATION_NAME
 
+DEFAULT_INTERVAL_SECONDS = 5
+MIN_INTERVAL_SECONDS = 0
+MAX_INTERVAL_SECONDS = 300
+
 
 class SettingsService:
     def __init__(self) -> None:
@@ -14,8 +18,13 @@ class SettingsService:
         self._settings.setValue("print/selected_printer", printer_name)
 
     def get_interval_seconds(self) -> int:
-        value = self._settings.value("print/interval_seconds", 5)
-        return int(value)
+        value = self._settings.value("print/interval_seconds", DEFAULT_INTERVAL_SECONDS)
+        try:
+            interval = int(value)
+        except (TypeError, ValueError):
+            return DEFAULT_INTERVAL_SECONDS
+        return max(MIN_INTERVAL_SECONDS, min(MAX_INTERVAL_SECONDS, interval))
 
     def set_interval_seconds(self, seconds: int) -> None:
-        self._settings.setValue("print/interval_seconds", int(seconds))
+        interval = max(MIN_INTERVAL_SECONDS, min(MAX_INTERVAL_SECONDS, int(seconds)))
+        self._settings.setValue("print/interval_seconds", interval)

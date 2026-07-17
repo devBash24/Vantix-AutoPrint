@@ -13,6 +13,7 @@ Run from anywhere; paths are resolved from this script's directory.
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -22,6 +23,7 @@ ROOT = Path(__file__).resolve().parent
 SPEC = ROOT / "VantixAutoPrint.spec"
 REQ_BUILD = ROOT / "requirements-build.txt"
 MAIN = ROOT / "main.py"
+APP_ICON = ROOT / "assets" / "app.ico"
 
 
 def _pip_install() -> None:
@@ -40,7 +42,7 @@ def _clean() -> None:
 
 
 def _pyinstaller_base_cmd() -> list[str]:
-    sep = Path.pathsep
+    sep = os.pathsep
     cmd: list[str] = [
         sys.executable,
         "-m",
@@ -51,14 +53,20 @@ def _pyinstaller_base_cmd() -> list[str]:
         str(ROOT),
         "--add-data",
         f"{ROOT / 'assets'}{sep}assets",
-        "--collect-data",
-        "PySide6",
+        "--icon",
+        str(APP_ICON),
         "--hidden-import",
         "win32api",
+        "--hidden-import",
+        "win32com",
+        "--hidden-import",
+        "win32com.client",
         "--hidden-import",
         "win32timezone",
         "--hidden-import",
         "pywintypes",
+        "--hidden-import",
+        "pythoncom",
     ]
     sumatra = ROOT / "tools" / "SumatraPDF.exe"
     if sumatra.is_file():
